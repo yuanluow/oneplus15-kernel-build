@@ -102,9 +102,30 @@ boot.img 是拿原厂 boot.img 用 magiskboot 只换内核重新打包的，头�
 
 ## 本地编译（WSL 或任何 Linux）
 
-`scripts/wsl-build.sh` 是本地编译入口，名字里有 wsl，但在任何 **x86_64 Linux** 上都能用（工具链是 x86_64 的预编译版，ARM 主机不行）。它只是设好本地目录，然后调用和云端**同一个** `scripts/build.sh`，所以本地和云端编出来的东西完全一样。重复运行是安全的：已经下好的源码、已经打过的补丁都会跳过。
+`scripts/wsl-build.sh` 是本地编译入口，名字里有 wsl，但在任何 **x86_64 Linux** 上都能用（工具链是 x86_64 的预编译版；ARM 主机要靠 Rosetta / qemu-user 运行，见下方 Apple Silicon 一节）。它只是设好本地目录，然后调用和云端**同一个** `scripts/build.sh`，所以本地和云端编出来的东西完全一样。重复运行是安全的：已经下好的源码、已经打过的补丁都会跳过。
 
 需要：约 25GB 空闲磁盘、16GB 以上内存（8GB 请把 `JOBS` 调小）、能访问 GitHub / GitLab / CodeLinaro。
+
+### Apple Silicon Mac（OrbStack + Rosetta）
+
+M 系列 Mac 用 [OrbStack](https://orbstack.dev) 建一个 arm64 Ubuntu 24.04，Rosetta 会帮它运行 x86_64 工具链（和云端同一套 clang/rustc，速度接近原生）：
+
+```bash
+brew install --cask orbstack && orb start
+orb create -a arm64 ubuntu:noble op15
+orb -m op15
+```
+
+进去以后先让 apt 能装 amd64 的运行库（arm64 包在 ports，amd64 包在主仓库），再按下面的 Ubuntu 步骤装依赖和 pahole：
+
+```bash
+sudo sed -i 's|^deb http://ports|deb [arch=arm64] http://ports|' /etc/apt/sources.list
+printf 'deb [arch=amd64] http://archive.ubuntu.com/ubuntu noble main universe\ndeb [arch=amd64] http://archive.ubuntu.com/ubuntu noble-updates main universe\n' | sudo tee /etc/apt/sources.list.d/amd64.list
+sudo dpkg --add-architecture amd64 && sudo apt-get update
+sudo apt-get install -y libc6:amd64 libstdc++6:amd64 zlib1g:amd64 libgcc-s1:amd64
+```
+
+OrbStack 默认只给虚拟机一半内存，建议 `orb config set memory_mib 12288` 后 `orb stop && orb start`。仓库放在虚拟机自己的目录（`~/op15`），不要放在挂载进来的 Mac 目录。
 
 ### 1. 装依赖
 

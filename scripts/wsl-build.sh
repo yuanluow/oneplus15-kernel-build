@@ -28,7 +28,16 @@ case "$REPO_DIR" in /mnt/*)
   echo "请把仓库放到 WSL 的 Linux 目录(如 ~/op15),不要放在 /mnt/c 下:软链接和权限会出问题,也慢很多。"
   exit 1 ;;
 esac
-[ "$(uname -m)" = x86_64 ] || { echo "工具链是 x86_64 预编译版,只能在 x86_64 Linux 上编译。"; exit 1; }
+# 工具链是 x86_64 预编译版:x86_64 主机直接跑;arm64 主机(如 Apple Silicon 上的 OrbStack)
+# 要有 Rosetta 或 qemu-user 帮它跑 x86_64 程序,还要装好 amd64 的 libc(见 README)
+if [ "$(uname -m)" != x86_64 ]; then
+  x86_ok=0
+  for f in /proc/sys/fs/binfmt_misc/rosetta /proc/sys/fs/binfmt_misc/qemu-x86_64; do
+    [ "$(head -n1 "$f" 2>/dev/null)" = enabled ] && x86_ok=1
+  done
+  [ $x86_ok = 1 ] || { echo "工具链是 x86_64 预编译版:$(uname -m) 主机需要 Rosetta 或 qemu-user 运行 x86_64 程序。"; exit 1; }
+  [ -e /lib64/ld-linux-x86-64.so.2 ] || { echo "缺 amd64 的 libc:sudo dpkg --add-architecture amd64 后装 libc6:amd64 libstdc++6:amd64 zlib1g:amd64(见 README)"; exit 1; }
+fi
 
 export WORK="${WORK:-$REPO_DIR/work/scheme-A}"   # 沿用以前的目录,已有源码可以直接复用
 export CACHE="${CACHE:-$REPO_DIR/work/_cache}"
