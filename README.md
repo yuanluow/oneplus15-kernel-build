@@ -2,8 +2,21 @@
 
 底座：一加官方 6.12.58 源码（`oneplus/sm8850_b_16.0.0_oneplus_15`，16.0.10.601 同步）
 组件：KernelSU 官方最新 main + SUSFS 最新（`gki-android16-6.12` 分支）+ **NoMount 内置** + Baseband-guard + TTL + IP_SET + BBR 默认开启 + Unicode 绕过修复（`patches/unicode_bypass_fix.patch`，挡住零宽字符探测 `/sdcard/Android/data` 里被隐藏的应用）
-内置模块：**fgetpriority**（应用无法通过 getpriority/setpriority/ioprio 探测其他应用的 UID，配合 HMA 用）、**屏蔽 `oplus_secure_guard_new`**（等同 sg_unblock，内核直接拒绝加载它，解除它对 /data/adb 等目录二进制的执行拦截）。刷了本内核就**卸载 fgetpriority 和 sg_unblock 这两个 KSU 模块**。要屏蔽别的厂商模块，用环境变量 `BLOCK_MODULES=模块1,模块2`（本地编译）。
+内置：**屏蔽 `oplus_secure_guard_new`**（等同 sg_unblock，内核直接拒绝加载它，解除它对 /data/adb 等目录二进制的执行拦截），刷了本内核就**卸载 sg_unblock 这个 KSU 模块**。要屏蔽别的厂商模块，用环境变量 `BLOCK_MODULES=模块1,模块2`（本地编译）。
+
+**UID 隐藏改用 HMA UID Fake 模块**（不再内置 fgetpriority，见下方「UID 隐藏」）。
 保持原厂：编译优化、ZRAM、CFI、SCS；只替换 boot 里的内核，不动 vendor_dlkm / system_dlkm。
+
+## UID 隐藏（HMA UID Fake）
+
+以前内置的 fgetpriority 已经去掉。它把隔离进程当成在独立 user namespace 里换算 UID，而 Android 的隔离进程并不在独立 namespace 里，结果 App 自己的隔离服务查自己的 UID 也会得到"不存在"，原厂不会这样；春秋检测器的「找到了 Fgetpriority」（`:fgp_probe` / `:fgetpriority_probe` 两个隔离服务跨进程查询）很可能就是据此识别的。
+
+现在改用 **HMA UID Fake**（`hma-uidfake`）KernelSU 模块：规则直接来自 HMA / HMA-OSS 的配置（模块里的 `sync-tool` 监视 HMA 配置，通过 netlink 推给内核模块），按进程是从哪个 App 孵化出来的判断，隔离子进程和 `setuid()` 过的进程都套用父 App 的规则。
+
+- 内核里 `find_user()` 和 getpriority/setpriority/ioprio_get/ioprio_set 保持原厂，让模块能挂上去；SUSFS 自带的 `KSU_SUSFS_PRIORITY_UID_FILTER` 也关掉，避免两套机制叠加
+- 刷完本内核：**卸载 fgetpriority 模块**（如果装了），在 KernelSU 管理器里刷 `hma-uidfake-*.zip`，重启
+- 确认加载：`su -c 'lsmod | grep hma_uidfake'`；日志在 `/data/adb/modules/hma-uidfake/state/sync.log`
+- 本地编译时可以给 `UIDFAKE_KO=<模块 zip 里的 ko/android16-6.12_arm64_hma_uidfake.ko>`，编完会检查它用到的内核符号在新内核里都导出了（`scripts/check_ko.py`），不满足就报错
 
 ## 性能
 
@@ -13,6 +26,8 @@
 - **其余内核配置和原厂逐项一致**（从原厂 boot.img 里提取 `ikconfig` 对比过），包括 `-O2`、LTO 关、HZ=250、ZRAM lzo-rle、CFI、SCS。只多了 KernelSU/SUSFS/NoMount/BBG/TTL/IP_SET，以及默认 TCP 拥塞控制 BBR（原厂是 cubic）
 - **刻意不改的**：HZ、LTO、`-O3`、调度器之类。厂商驱动模块（vendor_dlkm）是按原厂配置编的，HZ 改了 jiffies 换算就错；原厂没开 LTO，开了之后目标文件变成 bitcode，符号 CRC 的计算方式跟着变，很可能和原厂对不上，那样所有厂商模块都会加载失败，卡第一屏。这些"超频式"改动在 GKI 上收益很小、风险是不开机，所以不做
 
+> `boot/` 里真机验证过的版本还是内置 fgetpriority 的旧版本（2026-11-23）。
+>
 > 带 AutoFDO 编出来的内核符号 CRC 已和原厂核对一致，但还没在真机上长期使用。`boot/` 里那个真机验证过的版本是不带 AutoFDO 编的，求稳就刷那个。
 
 **编译速度**：
@@ -38,7 +53,7 @@ Releases 里的是自动编译的版本，没有经过真机测试。
 
 `.github/workflows/build.yml` 每 3 天（UTC 20:00）自动跑一次：
 
-1. **检查上游**（`scripts/upstream.sh`）：一加源码分支、你的 fork、`kernel_manifest`（工具链）、KernelSU main、SUSFS、NoMount 最新 tag、Baseband-guard，和上一次 Release 里的 `upstream.txt` 比较
+1. **检查上游**（`scripts/upstream.sh`）：一加源码分支、你的 fork、`kernel_manifest`（工具链）、KernelSU main 里**最后一个改动 `kernel/` 目录的提交**（只改管理器/ksud 的提交不会触发编译）、SUSFS、NoMount 最新 tag、Baseband-guard，以及本仓库 `scripts/ patches/ configs/ ak3/` 的内容哈希（改了编译脚本也会重编），和上一次 Release 里的 `upstream.txt` 比较
 2. **有更新才编译**，没有更新就跳过（Actions 页面的 Summary 里有对比表）
 3. 编完自动发布到 **Releases**，说明里列出哪些组件更新了
 4. 一加源码出现新的一加 15 分支（新底包）时会给出黄色警告，但不会自动换分支，需要你确认后改 `SRC_BRANCH`
@@ -87,7 +102,7 @@ boot.img 是拿原厂 boot.img 用 magiskboot 只换内核重新打包的，头�
 
 ## 本地编译（WSL 或任何 Linux）
 
-`scripts/wsl-build.sh` 是本地编译脚本，名字里有 wsl，但在任何 **x86_64 Linux** 上都能用（工具链是 x86_64 的预编译版，ARM 主机不行）。底座和组件和云端完全一样。
+`scripts/wsl-build.sh` 是本地编译入口，名字里有 wsl，但在任何 **x86_64 Linux** 上都能用（工具链是 x86_64 的预编译版，ARM 主机不行）。它只是设好本地目录，然后调用和云端**同一个** `scripts/build.sh`，所以本地和云端编出来的东西完全一样。重复运行是安全的：已经下好的源码、已经打过的补丁都会跳过。
 
 需要：约 25GB 空闲磁盘、16GB 以上内存（8GB 请把 `JOBS` 调小）、能访问 GitHub / GitLab / CodeLinaro。
 
@@ -161,7 +176,7 @@ STOCK_BOOT=~/boot_stock.img \
 ./scripts/wsl-build.sh
 ```
 
-常用环境变量：`STOCK_BOOT`(原厂 boot.img 路径，给了才出 boot.img)、`KERNEL_RELEASE`/`BUILD_TIMESTAMP`(伪装版本号)、`SRC_OWNER`(用你 fork 的源码就填你的用户名)、`SUSFS_REF`(回退 v2.2.0 填 `f37930f374ef88de990d6abea0c67d0ea28c1edc`)、`KSU_REF`、`NOMOUNT_REF`、`BBG_REF`、`JOBS`(并行度，默认全部核心)、`BLOCK_MODULES`、`AUTOFDO`(默认 1)、`USE_CCACHE`(默认装了就用)。
+常用环境变量：`STOCK_BOOT`(原厂 boot.img 路径，给了才出 boot.img)、`KERNEL_RELEASE`/`BUILD_TIMESTAMP`(伪装版本号)、`SRC_OWNER`(用你 fork 的源码就填你的用户名)、`SUSFS_REF`(回退 v2.2.0 填 `f37930f374ef88de990d6abea0c67d0ea28c1edc`)、`KSU_REF`、`NOMOUNT_REF`、`BBG_REF`、`JOBS`(并行度，默认全部核心)、`BLOCK_MODULES`、`AUTOFDO`(默认 1)、`USE_CCACHE`(默认装了就用)、`UIDFAKE_KO`(HMA UID Fake 的 ko 路径，编完检查能否加载)。
 
 想先看看上游现在是什么版本：`./scripts/upstream.sh`。
 
@@ -183,4 +198,5 @@ STOCK_BOOT=~/boot_stock.img \
    - `zcat /proc/config.gz | grep NOMOUNT` 显示 `=y`
 4. 装 SUSFS 用户态模块（sidex15 `ksu_module_susfs`）
 5. KernelSU v3 仍然需要一个元模块来挂载其他模块（挂载逻辑在用户态，没法编进内核）：装 NoMount 元模块，它会直接用内核里编好的 NoMount，不再加载自己的 LKM
-6. 再逐个加其他模块；打开 Chase 等 App 挂几分钟确认不重启，崩了看 `/sys/fs/pstore`
+6. 装 HMA-OSS 和 **HMA UID Fake** 模块（见「UID 隐藏」），卸载 fgetpriority / sg_unblock 模块
+7. 再逐个加其他模块；打开 Chase 等 App 挂几分钟确认不重启，崩了看 `/sys/fs/pstore`

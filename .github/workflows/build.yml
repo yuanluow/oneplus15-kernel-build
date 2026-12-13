@@ -54,7 +54,7 @@ jobs:
     outputs:
       build: ${{ steps.diff.outputs.build }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Keep the source fork in sync with OnePlusOSS
         env:
@@ -121,7 +121,7 @@ jobs:
             echo "build=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: upstream
           path: |
@@ -136,7 +136,7 @@ jobs:
     timeout-minutes: 360
     steps:
       - name: Checkout build scripts
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Free disk space
         run: |
@@ -156,7 +156,7 @@ jobs:
       # once and keep it in the Actions cache.
       - name: Restore pahole v1.30
         id: pahole
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/pahole
           key: pahole-v1.30-ubuntu-24.04
@@ -189,14 +189,14 @@ jobs:
 
       - name: Restore toolchain
         id: tc_restore
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: ~/tc
           key: ${{ steps.tc.outputs.key }}
 
       # ccache of the kernel objects: a new entry per run, restored from the newest one
       - name: Restore ccache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: ~/.ccache
           key: ccache-op15-${{ github.run_id }}
@@ -223,7 +223,6 @@ jobs:
       - name: Build
         env:
           GH_TOKEN: ${{ github.token }}
-          SCHEME: A
           SRC_OWNER: ${{ github.repository_owner }}
           BBG_REF: ${{ inputs.bbg_ref }}
           NOMOUNT_REF: ${{ inputs.nomount_ref }}
@@ -235,21 +234,21 @@ jobs:
       # Saved even when the build fails, so a retry does not download 5.5 GB again
       - name: Save toolchain
         if: always() && steps.tc_restore.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: ~/tc
           key: ${{ steps.tc.outputs.key }}
 
       - name: Save ccache
         if: always()
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: ~/.ccache
           key: ccache-op15-${{ github.run_id }}
 
       - name: Upload result
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: OP15-scheme-A
           path: dist/
@@ -264,7 +263,7 @@ jobs:
       contents: write
     steps:
       - name: Download build results
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: artifacts
           merge-multiple: true
