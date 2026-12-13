@@ -13,7 +13,7 @@ set -euo pipefail
 : "${KERNEL_RELEASE:=}"
 : "${BUILD_TIMESTAMP:=}"
 : "${STOCK_BOOT:=}"        # stock boot.img: needed for boot.img and the CRC check
-: "${FGETPRIORITY:=1}"     # 1 = build in fgetpriority v0.0.4 (UID hiding for getpriority/ioprio)
+: "${FGETPRIORITY:=1}"     # 1 = built-in UID hiding: fgetpriority v0.0.4 + same-app origin check (HMA UID Fake idea)
 : "${UIDFAKE_KO:=}"        # optional hma_uidfake.ko (android16-6.12) to check against the new kernel
 : "${USE_CCACHE:=auto}"    # auto = use ccache when it is installed, 0 = never
 : "${AUTOFDO:=1}"          # 1 = compile with the stock AutoFDO profile (what Kleaf does for GKI)
@@ -222,7 +222,7 @@ endgroup
 # unicode bypass fix: blocks the zero-width-character trick that lets apps see
 # /sdcard/Android/data/<pkg> of hidden apps (Duck Detector "Android/data ZWC / Ignorable CodePoint Bypass").
 # Vendor module block list (built-in sg_unblock): oplus_secure_guard_new never loads.
-# fgetpriority v0.0.4 built in at the find_user() call sites (FGETPRIORITY=0 leaves them stock).
+# UID hiding built in at the find_user() call sites (FGETPRIORITY=0 leaves them stock).
 group "Source patches"
 apply_once common "$REPO_DIR/patches/unicode_bypass_fix.patch" "unicode bypass fix"
 python3 -I "$REPO_DIR/scripts/builtin_mods.py" common "$REPO_DIR" "$BLOCK_MODULES" "$FGETPRIORITY"
@@ -414,9 +414,9 @@ SUSFS           : simonpunk/susfs4ksu $SUSFS_REF ($SUSFS_DESC)
 NoMount         : $NOMOUNT_DESC
 OverlayFS       : CONFIG_OVERLAY_FS=y (built-in)
 Baseband-guard  : $BBG_DESC
-Built in        : unicode bypass fix$([ "$FGETPRIORITY" = 1 ] && echo ", fgetpriority v0.0.4")
+Built in        : unicode bypass fix$([ "$FGETPRIORITY" = 1 ] && echo ", UID hiding (fgetpriority v0.0.4 + same-app origin check)")
 Blocked modules : ${BLOCK_MODULES:-(none)}
-UID hiding      : $([ "$FGETPRIORITY" = 1 ] && echo "fgetpriority v0.0.4 (built in) + ")HMA UID Fake KernelSU module; $UIDFAKE_DESC
+HMA UID Fake ko : $UIDFAKE_DESC (optional; not needed with the built-in UID hiding)
 clang           : $(clang --version | head -n1)
 rustc           : $(rustc --version)
 AutoFDO profile : $AFDO_DESC
