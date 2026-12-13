@@ -13,7 +13,7 @@
 #   ./scripts/wsl-build.sh                                  # 伪装原厂版本号并打进原厂 boot.img
 #
 # 常用环境变量: STOCK_BOOT KERNEL_RELEASE BUILD_TIMESTAMP SRC_OWNER KSU_REF SUSFS_REF
-#   NOMOUNT_REF BBG_REF JOBS BLOCK_MODULES AUTOFDO USE_CCACHE UIDFAKE_KO
+#   NOMOUNT_REF BBG_REF JOBS BLOCK_MODULES AUTOFDO USE_CCACHE FGETPRIORITY UIDFAKE_KO
 #   UIDFAKE_KO=hma_uidfake.ko 的路径(模块 zip 里 ko/android16-6.12_arm64_hma_uidfake.ko):
 #   编完检查这个模块能不能在新内核上加载。
 #

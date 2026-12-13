@@ -4,19 +4,21 @@
 组件：KernelSU 官方最新发布版（默认跟最新 release tag，版本号和最新管理器一致，如 v3.3.2 = 32767）+ SUSFS 最新（`gki-android16-6.12` 分支）+ **NoMount 内置** + Baseband-guard + TTL + IP_SET + BBR 默认开启 + Unicode 绕过修复（`patches/unicode_bypass_fix.patch`，挡住零宽字符探测 `/sdcard/Android/data` 里被隐藏的应用）
 内置：**屏蔽 `oplus_secure_guard_new`**（等同 sg_unblock，内核直接拒绝加载它，解除它对 /data/adb 等目录二进制的执行拦截），刷了本内核就**卸载 sg_unblock 这个 KSU 模块**。要屏蔽别的厂商模块，用环境变量 `BLOCK_MODULES=模块1,模块2`（本地编译）。
 
-**UID 隐藏改用 HMA UID Fake 模块**（不再内置 fgetpriority，见下方「UID 隐藏」）。
+内置 **fgetpriority v0.0.4**，并兼容 **HMA UID Fake** 模块（见下方「UID 隐藏」）。
 保持原厂：编译优化、ZRAM、CFI、SCS；只替换 boot 里的内核，不动 vendor_dlkm / system_dlkm。
 
-## UID 隐藏（HMA UID Fake）
+## UID 隐藏（fgetpriority 内置 + HMA UID Fake）
 
-以前内置的 fgetpriority 已经去掉。它把隔离进程当成在独立 user namespace 里换算 UID，而 Android 的隔离进程并不在独立 namespace 里，结果 App 自己的隔离服务查自己的 UID 也会得到"不存在"，原厂不会这样；春秋检测器的「找到了 Fgetpriority」（`:fgp_probe` / `:fgetpriority_probe` 两个隔离服务跨进程查询）很可能就是据此识别的。
+两层，都作用在 getpriority / setpriority / ioprio_get / ioprio_set 的 `PRIO_USER` 查询上：
 
-现在改用 **HMA UID Fake**（`hma-uidfake`）KernelSU 模块：规则直接来自 HMA / HMA-OSS 的配置（模块里的 `sync-tool` 监视 HMA 配置，通过 netlink 推给内核模块），按进程是从哪个 App 孵化出来的判断，隔离子进程和 `setuid()` 过的进程都套用父 App 的规则。
+- **fgetpriority v0.0.4，编进内核**（默认开，`FGETPRIORITY=0` 关）：开了 seccomp 的 App（uid ≥ 10000）查询别的 App 的 UID 时，一律当作"用户不存在"。过滤逻辑照搬上游 [aerath-stuff/fgetpriority](https://github.com/aerath-stuff/fgetpriority) v0.0.4 的 `getpriority_should_swap()`（`patches/fgetpriority.h`）。上游的 LKM 在运行时 patch `find_user()` 或它的调用点（raw 分支补丁 / kprobes，就是 `+rawNkprobes`、`+patchNkprobes` 那几个包的区别）；编进内核后直接在这四个系统调用的调用点改成 `fgp_find_user()`，不改内核代码段，和 CFI 不冲突。刷了本内核就**卸载 fgetpriority 模块**
+- **HMA UID Fake**（`hma-uidfake`）KernelSU 模块：规则来自 HMA / HMA-OSS 的配置（模块里的 `sync-tool` 监视 HMA 配置，通过 netlink 推给内核模块），按进程是从哪个 App 孵化出来的判断，隔离子进程和 `setuid()` 过的进程都套用父 App 的规则。它 hook 的 `find_user()` 本身保持原厂，所以可以叠在 fgetpriority 上面。在 KernelSU 管理器里刷 `hma-uidfake-*.zip`，重启；`su -c 'lsmod | grep hma_uidfake'` 确认加载，日志在 `/data/adb/modules/hma-uidfake/state/sync.log`
 
-- 内核里 `find_user()` 和 getpriority/setpriority/ioprio_get/ioprio_set 保持原厂，让模块能挂上去；SUSFS 自带的 `KSU_SUSFS_PRIORITY_UID_FILTER` 也关掉，避免两套机制叠加
-- 刷完本内核：**卸载 fgetpriority 模块**（如果装了），在 KernelSU 管理器里刷 `hma-uidfake-*.zip`，重启
-- 确认加载：`su -c 'lsmod | grep hma_uidfake'`；日志在 `/data/adb/modules/hma-uidfake/state/sync.log`
-- 本地编译时可以给 `UIDFAKE_KO=<模块 zip 里的 ko/android16-6.12_arm64_hma_uidfake.ko>`，编完会检查它用到的内核符号在新内核里都导出了（`scripts/check_ko.py`），不满足就报错
+SUSFS 自带的 `KSU_SUSFS_PRIORITY_UID_FILTER` 关掉，不再叠第三套。
+
+注意：fgetpriority（上游 v0.0.4 也一样）把隔离进程当成在独立 user namespace 里换算 UID，而 Android 的隔离进程并不在独立 namespace 里，所以 App 自己的隔离服务查自己 App 的 UID 也会得到"不存在"。春秋检测器的「找到了 Fgetpriority」（`:fgp_probe` / `:fgetpriority_probe` 两个隔离服务跨进程查询）很可能就是据此识别的。介意这一项就用 `FGETPRIORITY=0` 编，只用 HMA UID Fake。
+
+本地编译时可以给 `UIDFAKE_KO=<模块 zip 里的 ko/android16-6.12_arm64_hma_uidfake.ko>`，编完会检查它用到的内核符号在新内核里都导出了（`scripts/check_ko.py`），不满足就报错。
 
 ## 性能
 
@@ -26,8 +28,6 @@
 - **其余内核配置和原厂逐项一致**（从原厂 boot.img 里提取 `ikconfig` 对比过），包括 `-O2`、LTO 关、HZ=250、ZRAM lzo-rle、CFI、SCS。只多了 KernelSU/SUSFS/NoMount/BBG/TTL/IP_SET，以及默认 TCP 拥塞控制 BBR（原厂是 cubic）
 - **刻意不改的**：HZ、LTO、`-O3`、调度器之类。厂商驱动模块（vendor_dlkm）是按原厂配置编的，HZ 改了 jiffies 换算就错；原厂没开 LTO，开了之后目标文件变成 bitcode，符号 CRC 的计算方式跟着变，很可能和原厂对不上，那样所有厂商模块都会加载失败，卡第一屏。这些"超频式"改动在 GKI 上收益很小、风险是不开机，所以不做
 
-> `boot/` 里真机验证过的版本还是内置 fgetpriority 的旧版本（2026-11-23）。
->
 > 带 AutoFDO 编出来的内核符号 CRC 已和原厂核对一致，但还没在真机上长期使用。`boot/` 里那个真机验证过的版本是不带 AutoFDO 编的，求稳就刷那个。
 
 **编译速度**：
@@ -197,7 +197,7 @@ STOCK_BOOT=~/boot_stock.img \
 ./scripts/wsl-build.sh
 ```
 
-常用环境变量：`STOCK_BOOT`(原厂 boot.img 路径，给了才出 boot.img)、`KERNEL_RELEASE`/`BUILD_TIMESTAMP`(伪装版本号)、`SRC_OWNER`(用你 fork 的源码就填你的用户名)、`SUSFS_REF`(回退 v2.2.0 填 `f37930f374ef88de990d6abea0c67d0ea28c1edc`)、`KSU_REF`、`NOMOUNT_REF`、`BBG_REF`、`JOBS`(并行度，默认全部核心)、`BLOCK_MODULES`、`AUTOFDO`(默认 1)、`USE_CCACHE`(默认装了就用)、`UIDFAKE_KO`(HMA UID Fake 的 ko 路径，编完检查能否加载)。
+常用环境变量：`STOCK_BOOT`(原厂 boot.img 路径，给了才出 boot.img)、`KERNEL_RELEASE`/`BUILD_TIMESTAMP`(伪装版本号)、`SRC_OWNER`(用你 fork 的源码就填你的用户名)、`SUSFS_REF`(回退 v2.2.0 填 `f37930f374ef88de990d6abea0c67d0ea28c1edc`)、`KSU_REF`、`NOMOUNT_REF`、`BBG_REF`、`JOBS`(并行度，默认全部核心)、`BLOCK_MODULES`、`AUTOFDO`(默认 1)、`USE_CCACHE`(默认装了就用)、`FGETPRIORITY`(默认 1 内置 fgetpriority，0 不内置)、`UIDFAKE_KO`(HMA UID Fake 的 ko 路径，编完检查能否加载)。
 
 想先看看上游现在是什么版本：`./scripts/upstream.sh`。
 
@@ -219,5 +219,5 @@ STOCK_BOOT=~/boot_stock.img \
    - `zcat /proc/config.gz | grep NOMOUNT` 显示 `=y`
 4. 装 SUSFS 用户态模块（sidex15 `ksu_module_susfs`）
 5. KernelSU v3 仍然需要一个元模块来挂载其他模块（挂载逻辑在用户态，没法编进内核）：装 NoMount 元模块，它会直接用内核里编好的 NoMount，不再加载自己的 LKM
-6. 装 HMA-OSS 和 **HMA UID Fake** 模块（见「UID 隐藏」），卸载 fgetpriority / sg_unblock 模块
+6. 装 HMA-OSS 和 **HMA UID Fake** 模块（见「UID 隐藏」），卸载 fgetpriority / sg_unblock 这两个 KSU 模块（内核里已经有了）
 7. 再逐个加其他模块；打开 Chase 等 App 挂几分钟确认不重启，崩了看 `/sys/fs/pstore`
