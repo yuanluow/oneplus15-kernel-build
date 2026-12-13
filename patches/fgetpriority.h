@@ -16,7 +16,7 @@
  *    could then not see each other, which stock never does and which detectors probe
  *    (two isolated services querying across processes). fgp_peer_allowed() decides
  *    whether an isolated process belongs to an app by the app code it runs: it maps
- *    /data/app/<...>/<pkg>-<...>/*.apk, and /data/user_de/<user>/<pkg> is owned by that
+ *    /data/app/<...>/<pkg>-<...><name>.apk, and /data/user_de/<user>/<pkg> is owned by that
  *    app's UID. Those APK paths are random and not listable by apps, so an app cannot
  *    claim to be another one it does not already know the location of.
  *
