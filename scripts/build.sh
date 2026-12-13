@@ -30,6 +30,9 @@ MANIFEST_URL="https://raw.githubusercontent.com/OnePlusOSS/kernel_manifest/onepl
 CLO="https://git.codelinaro.org/clo/la"
 SCHEME=A                    # only scheme A is built; kept in file names for older releases
 
+# Baseband-guard's setup.sh uses gawk-only awk (3-argument match()); Debian/Ubuntu default to mawk
+grep -q 'GNU Awk' <<<"$(awk --version 2>/dev/null)" || { echo "ERROR: awk is not GNU awk: install gawk (sudo apt-get install gawk)"; exit 1; }
+
 mkdir -p "$WORK" "$CACHE" "$TC_DIR" "$DIST"
 cd "$WORK"
 

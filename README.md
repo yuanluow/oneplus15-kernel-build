@@ -135,7 +135,7 @@ OrbStack 默认只给虚拟机一半内存，建议 `orb config set memory_mib 1
 sudo apt-get update
 sudo apt-get install -y --no-install-recommends \
   bc bison flex cpio zip unzip lz4 zstd python3 git curl rsync \
-  libssl-dev libelf-dev libdw-dev libncurses-dev dwarves patch ca-certificates make gcc ccache
+  libssl-dev libelf-dev libdw-dev libncurses-dev dwarves patch ca-certificates make gcc ccache gawk
 ```
 
 **Fedora / RHEL / Rocky / AlmaLinux**（RHEL 系先 `sudo dnf install -y epel-release` 并启用 CRB）
@@ -143,14 +143,14 @@ sudo apt-get install -y --no-install-recommends \
 ```bash
 sudo dnf install -y bc bison flex cpio zip unzip lz4 zstd python3 git curl rsync \
   openssl-devel elfutils-libelf-devel elfutils-devel ncurses-devel dwarves patch \
-  ca-certificates make gcc which diffutils findutils ccache
+  ca-certificates make gcc which diffutils findutils ccache gawk
 ```
 
 **Arch Linux / Manjaro / EndeavourOS**
 
 ```bash
 sudo pacman -Syu --needed bc bison flex cpio zip unzip lz4 zstd python git curl rsync \
-  openssl libelf elfutils ncurses pahole patch ca-certificates make gcc which diffutils ccache
+  openssl libelf elfutils ncurses pahole patch ca-certificates make gcc which diffutils ccache gawk
 ```
 
 **openSUSE Tumbleweed / Leap**
@@ -158,10 +158,10 @@ sudo pacman -Syu --needed bc bison flex cpio zip unzip lz4 zstd python git curl 
 ```bash
 sudo zypper install -y bc bison flex cpio zip unzip lz4 zstd python3 git curl rsync \
   libopenssl-devel libelf-devel libdw-devel ncurses-devel dwarves patch \
-  ca-certificates make gcc which diffutils ccache
+  ca-certificates make gcc which diffutils ccache gawk
 ```
 
-**其他发行版**：对照上面装同样的东西即可。必须有的是 `dwarf.h`（libdw / elfutils 开发包，编译主机工具 gendwarfksyms 要用）、`libelf`、`openssl` 开发头文件和 `pahole`。
+**其他发行版**：对照上面装同样的东西即可。必须有的是 GNU awk（`gawk`，Baseband-guard 的安装脚本要用；Debian/Ubuntu 默认的 mawk 不行）、`dwarf.h`（libdw / elfutils 开发包，编译主机工具 gendwarfksyms 要用）、`libelf`、`openssl` 开发头文件和 `pahole`。
 
 **pahole 版本**：要 1.26 以上，太旧（比如 Ubuntu 24.04 自带的 1.25）会在最后报 `FAILED: load BTF from vmlinux`。`pahole --version` 看一下，旧的话自己编一个新的：
 
