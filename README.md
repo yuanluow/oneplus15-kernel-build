@@ -1,7 +1,7 @@
 # 一加 15 内核编译（方案 A：NoMount）
 
 底座：一加官方 6.12.58 源码（`oneplus/sm8850_b_16.0.0_oneplus_15`，16.0.10.601 同步）
-组件：KernelSU 官方最新 main + SUSFS 最新（`gki-android16-6.12` 分支）+ **NoMount 内置** + Baseband-guard + TTL + IP_SET + BBR 默认开启 + Unicode 绕过修复（`patches/unicode_bypass_fix.patch`，挡住零宽字符探测 `/sdcard/Android/data` 里被隐藏的应用）
+组件：KernelSU 官方最新发布版（默认跟最新 release tag，版本号和最新管理器一致，如 v3.3.2 = 32767）+ SUSFS 最新（`gki-android16-6.12` 分支）+ **NoMount 内置** + Baseband-guard + TTL + IP_SET + BBR 默认开启 + Unicode 绕过修复（`patches/unicode_bypass_fix.patch`，挡住零宽字符探测 `/sdcard/Android/data` 里被隐藏的应用）
 内置：**屏蔽 `oplus_secure_guard_new`**（等同 sg_unblock，内核直接拒绝加载它，解除它对 /data/adb 等目录二进制的执行拦截），刷了本内核就**卸载 sg_unblock 这个 KSU 模块**。要屏蔽别的厂商模块，用环境变量 `BLOCK_MODULES=模块1,模块2`（本地编译）。
 
 **UID 隐藏改用 HMA UID Fake 模块**（不再内置 fgetpriority，见下方「UID 隐藏」）。
@@ -53,7 +53,7 @@ Releases 里的是自动编译的版本，没有经过真机测试。
 
 `.github/workflows/build.yml` 每 3 天（UTC 20:00）自动跑一次：
 
-1. **检查上游**（`scripts/upstream.sh`）：一加源码分支、你的 fork、`kernel_manifest`（工具链）、KernelSU main 里**最后一个改动 `kernel/` 目录的提交**（只改管理器/ksud 的提交不会触发编译）、SUSFS、NoMount 最新 tag、Baseband-guard，以及本仓库 `scripts/ patches/ configs/ ak3/` 的内容哈希（改了编译脚本也会重编），和上一次 Release 里的 `upstream.txt` 比较
+1. **检查上游**（`scripts/upstream.sh`）：一加源码分支、你的 fork、`kernel_manifest`（工具链）、KernelSU 最新发布 tag（`ksu_ref` 填分支时则看该分支**最后一个改动 `kernel/` 目录的提交**，只改管理器/ksud 的提交不会触发编译）、SUSFS、NoMount 最新 tag、Baseband-guard，以及本仓库 `scripts/ patches/ configs/ ak3/` 的内容哈希（改了编译脚本也会重编），和上一次 Release 里的 `upstream.txt` 比较
 2. **有更新才编译**，没有更新就跳过（Actions 页面的 Summary 里有对比表）
 3. 编完自动发布到 **Releases**，说明里列出哪些组件更新了
 4. 一加源码出现新的一加 15 分支（新底包）时会给出黄色警告，但不会自动换分支，需要你确认后改 `SRC_BRANCH`
@@ -83,8 +83,8 @@ Releases 里的是自动编译的版本，没有经过真机测试。
 
 ## KernelSU 和 SUSFS 的版本
 
-- 默认拉 KernelSU 官方 `main` 最新提交，SUSFS 拉 `gki-android16-6.12` 分支最新提交
-- SUSFS 的 KernelSU 补丁只跟到 SUSFS 作者同步过的那个 KernelSU 提交。如果最新 main 已经改得补丁打不上，脚本会自动退回到 SUSFS 最后同步的那个提交，日志里有黄色 `::warning::` 提示
+- 默认拉 KernelSU **最新发布的 tag**（`ksu_ref` = `release`），内核里的 KernelSU 版本号 = 30000 + 提交数，和同一版本的管理器一致（v3.3.2 = 32767）；也可以填 `main` 或任意分支/tag/提交。SUSFS 拉 `gki-android16-6.12` 分支最新提交
+- SUSFS 的 KernelSU 补丁只跟到 SUSFS 作者同步过的那个 KernelSU 提交。KernelSU 3.3.2 重构了 `allowlist.c`，补丁里那一处由 `scripts/fix_ksu_susfs.py` 在新结构上做同样的修改（去掉 `ksu_uid_should_umount()` 里对管理器的提前返回，SUSFS 的 setuid hook 自己先处理管理器）；遇到其他打不上的地方才退回到 SUSFS 最后同步的提交，日志里有黄色 `::warning::` 提示
 - 实际用了哪个版本，看产物里的 `build-info_schemeA.txt`
 - 想回到 SUSFS v2.2.0：`susfs_ref` 填 `f37930f374ef88de990d6abea0c67d0ea28c1edc`，`ksu_ref` 填 `953b403ab5ea2c1d866f72f6a7e67ce9224b8932`
 

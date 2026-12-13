@@ -14,8 +14,8 @@ on:
         description: "Optional: direct download URL of a stock boot.img (empty = asset boot.img of the 'stock-boot' release)"
         default: ""
       ksu_ref:
-        description: "tiann/KernelSU branch/tag/commit (main = latest; auto-falls back to the SUSFS sync point if the SUSFS patch does not apply)"
-        default: "main"
+        description: "tiann/KernelSU ref: release = newest release tag (matches the newest manager), or a branch/tag/commit"
+        default: "release"
       susfs_ref:
         description: "susfs4ksu branch/commit (gki-android16-6.12 = latest; v2.2.0 = f37930f374ef88de990d6abea0c67d0ea28c1edc)"
         default: "gki-android16-6.12"
@@ -44,7 +44,7 @@ env:
   # variables KERNEL_RELEASE / BUILD_TIMESTAMP (Settings > Secrets and variables > Actions > Variables)
   KERNEL_RELEASE: ${{ inputs.kernel_release || vars.KERNEL_RELEASE || '6.12.58-android16-6-g925a103d123c-ab15898589-4k' }}
   BUILD_TIMESTAMP: ${{ inputs.build_timestamp || vars.BUILD_TIMESTAMP || 'Mon Jul 20 17:37:05 UTC 2026' }}
-  KSU_REF: ${{ inputs.ksu_ref || 'main' }}
+  KSU_REF: ${{ inputs.ksu_ref || 'release' }}
   SUSFS_REF: ${{ inputs.susfs_ref || 'gki-android16-6.12' }}
 
 jobs:

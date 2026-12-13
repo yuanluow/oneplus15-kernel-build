@@ -6,7 +6,7 @@
 set -euo pipefail
 
 : "${SRC_OWNER:=OnePlusOSS}"
-: "${KSU_REF:=main}"
+: "${KSU_REF:=release}"   # release = newest KernelSU tag (matches the newest manager), or a branch/tag/commit
 : "${SUSFS_REF:=gki-android16-6.12}"
 : "${BBG_REF:=}"
 : "${NOMOUNT_REF:=}"
@@ -156,26 +156,45 @@ fi
 endgroup
 
 # ---------------------------------------------------------------- KernelSU
+if [ "$KSU_REF" = release ]; then
+  KSU_REF="$(git ls-remote --tags --refs https://github.com/tiann/KernelSU.git 'v*' | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)"
+  [ -n "$KSU_REF" ] || die "could not find the newest KernelSU release tag"
+fi
 group "KernelSU ($KSU_REF)"
 KSU_PATCH="$CACHE/susfs/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch"
+# A reused work dir may hold another KernelSU version: start that part over when the ref changed
+if [ -d common/KernelSU ] && [ "$(cat common/KernelSU/.op15-ksu-ref 2>/dev/null)" != "$KSU_REF $SUSFS_DESC" ]; then
+  echo "KernelSU in work dir is not $KSU_REF with SUSFS $SUSFS_DESC, fetching it again"
+  rm -rf common/KernelSU
+fi
 if [ ! -d common/KernelSU ]; then
   (cd common && curl -LSs "https://raw.githubusercontent.com/tiann/KernelSU/main/kernel/setup.sh" | bash -s "$KSU_REF")
 fi
 if grep -q 'KSU_SUSFS' common/KernelSU/kernel/Kconfig 2>/dev/null; then
   echo "SUSFS KernelSU patch: already applied"
-else
-  ksu_patch_ok() { (cd common/KernelSU && patch -p1 --forward --dry-run -s < "$KSU_PATCH" >/dev/null); }
-  if ! ksu_patch_ok; then
-    # Latest KernelSU moved past what SUSFS supports: fall back to the KernelSU commit SUSFS last synced with
-    SYNC_REF="$(git -C "$CACHE/susfs" log -n 100 --format=%B | grep -oP 'tiann/KernelSU/commit/\K[0-9a-f]{40}' | head -n1 || true)"
-    warn "SUSFS KernelSU patch does not apply on $KSU_REF, falling back to SUSFS sync point ${SYNC_REF:-<none>}"
-    [ -n "$SYNC_REF" ] || die "no KernelSU sync point found in SUSFS history"
-    git -C common/KernelSU checkout -q "$SYNC_REF"
-    ksu_patch_ok || die "SUSFS KernelSU patch does not apply even on $SYNC_REF"
-  fi
+elif (cd common/KernelSU && patch -p1 --forward --dry-run -s < "$KSU_PATCH" >/dev/null); then
   (cd common/KernelSU && patch -p1 --forward --no-backup-if-mismatch < "$KSU_PATCH")
+else
+  # Newer KernelSU than SUSFS was synced with. Known drift is ported by scripts/fix_ksu_susfs.py;
+  # anything else falls back to the KernelSU commit SUSFS last synced with.
+  (cd common/KernelSU && patch -p1 --forward --no-backup-if-mismatch < "$KSU_PATCH") || true
+  REJ="$(cd common/KernelSU && find . -name '*.rej' | sort)"
+  if [ "$REJ" = "./kernel/policy/allowlist.c.rej" ]; then
+    warn "SUSFS KernelSU patch: allowlist.c hunk rejected on $KSU_REF, applying port (scripts/fix_ksu_susfs.py)"
+    python3 -I "$REPO_DIR/scripts/fix_ksu_susfs.py" common/KernelSU
+  else
+    SYNC_REF="$(git -C "$CACHE/susfs" log -n 100 --format=%B | grep -oP 'tiann/KernelSU/commit/\K[0-9a-f]{40}' | head -n1 || true)"
+    warn "SUSFS KernelSU patch does not apply on $KSU_REF (rejected: ${REJ:-none}), falling back to SUSFS sync point ${SYNC_REF:-<none>}"
+    [ -n "$SYNC_REF" ] || die "no KernelSU sync point found in SUSFS history"
+    git -C common/KernelSU reset -q --hard && git -C common/KernelSU clean -qfd
+    git -C common/KernelSU checkout -q "$SYNC_REF"
+    (cd common/KernelSU && patch -p1 --forward --no-backup-if-mismatch < "$KSU_PATCH") \
+      || die "SUSFS KernelSU patch does not apply even on $SYNC_REF"
+  fi
 fi
-KSU_DESC="$(git -C common/KernelSU describe --tags --always) ($(git -C common/KernelSU rev-parse --short HEAD), $(git -C common/KernelSU log -1 --format=%cs))"
+KSU_VERSION_CODE=$((30000 + $(git -C common/KernelSU rev-list --count HEAD)))
+echo "$KSU_REF $SUSFS_DESC" > common/KernelSU/.op15-ksu-ref
+KSU_DESC="$(git -C common/KernelSU describe --tags --always) ($(git -C common/KernelSU rev-parse --short HEAD), $(git -C common/KernelSU log -1 --format=%cs)), version $KSU_VERSION_CODE"
 echo "KernelSU: $KSU_DESC"
 # On 6.10+ kbuild, $(src) already contains $(srctree) and srctree is ".." for O=out,
 # so KernelSU's "$(srctree)/$(src)" include dir is wrong (uapi/app_profile.h not found).

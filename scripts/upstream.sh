@@ -7,7 +7,7 @@ set -euo pipefail
 SRC_OWNER="${SRC_OWNER:-OnePlusOSS}"
 SRC_BRANCH="oneplus/sm8850_b_16.0.0_oneplus_15"
 SUSFS_REF="${SUSFS_REF:-gki-android16-6.12}"
-KSU_REF="${KSU_REF:-main}"
+KSU_REF="${KSU_REF:-release}"
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 head_of() { # url ref -> commit (empty if missing)
@@ -30,10 +30,16 @@ fi
 # A new OnePlus 15 branch (e.g. a new Android/OxygenOS base) shows up here
 echo "oneplus15_branches: $(git ls-remote --heads "$OP" 2>/dev/null | sed -n 's|.*refs/heads/||p' | grep -E 'oneplus_15$' | sort | tr '\n' ' ' | sed 's/ $//')"
 echo "kernel_manifest: $(head_of https://github.com/OnePlusOSS/kernel_manifest.git refs/heads/oneplus/sm8850)"
-# Only KernelSU's kernel/ directory goes into the kernel: manager/ksud/website commits
+# KernelSU: by default the newest release tag, so the kernel matches the newest manager.
+# With a branch, only commits touching kernel/ count: manager/ksud/website commits
 # do not change the build, so they must not trigger one.
-ksu="$(last_commit_in tiann/KernelSU "$KSU_REF" kernel)"
-echo "kernelsu: ${ksu:-$(head_of https://github.com/tiann/KernelSU.git "refs/heads/$KSU_REF")}"
+if [ "$KSU_REF" = release ]; then
+  tag="$(git ls-remote --tags --refs https://github.com/tiann/KernelSU.git 'v*' | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1)"
+  echo "kernelsu: $tag $(head_of https://github.com/tiann/KernelSU.git "refs/tags/$tag")"
+else
+  ksu="$(last_commit_in tiann/KernelSU "$KSU_REF" kernel)"
+  echo "kernelsu: ${ksu:-$(head_of https://github.com/tiann/KernelSU.git "refs/heads/$KSU_REF")}"
+fi
 echo "susfs: $(head_of https://gitlab.com/simonpunk/susfs4ksu.git "refs/heads/$SUSFS_REF")"
 echo "nomount: $(latest_tag https://github.com/maxsteeel/nomount.git)"
 echo "baseband_guard: $(head_of https://github.com/vc-teahouse/Baseband-guard.git refs/heads/main)"
