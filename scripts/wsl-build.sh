@@ -37,6 +37,11 @@ if [ "$(uname -m)" != x86_64 ]; then
   done
   [ $x86_ok = 1 ] || { echo "工具链是 x86_64 预编译版:$(uname -m) 主机需要 Rosetta 或 qemu-user 运行 x86_64 程序。"; exit 1; }
   [ -e /lib64/ld-linux-x86-64.so.2 ] || { echo "缺 amd64 的 libc:sudo dpkg --add-architecture amd64 后装 libc6:amd64 libstdc++6:amd64 zlib1g:amd64(见 README)"; exit 1; }
+  # 主机工具用 x86_64 的 clang 编,目标也是 x86_64:要 amd64 的头文件和开发库
+  for f in /usr/include/x86_64-linux-gnu/sys/types.h /usr/include/x86_64-linux-gnu/openssl/opensslconf.h \
+           /usr/lib/x86_64-linux-gnu/libelf.so /usr/lib/x86_64-linux-gnu/libdw.so; do
+    [ -e "$f" ] || { echo "缺 amd64 开发包($f):装 libc6-dev:amd64 libgcc-13-dev:amd64 libssl-dev:amd64 libelf-dev:amd64 libdw-dev:amd64 zlib1g-dev:amd64 libzstd-dev:amd64(见 README)"; exit 1; }
+  done
 fi
 
 export WORK="${WORK:-$REPO_DIR/work/scheme-A}"   # 沿用以前的目录,已有源码可以直接复用

@@ -116,13 +116,14 @@ orb create -a arm64 ubuntu:noble op15
 orb -m op15
 ```
 
-进去以后先让 apt 能装 amd64 的运行库（arm64 包在 ports，amd64 包在主仓库），再按下面的 Ubuntu 步骤装依赖和 pahole：
+进去以后先让 apt 能装 amd64 的包（arm64 包在 ports，amd64 包在主仓库）。一加的 clang 是 x86_64 程序，编出来的主机工具（fixdep、gendwarfksyms、objtool 等）也是 x86_64 的，所以除了 amd64 运行库，还要 amd64 的头文件和开发库。然后再按下面的 Ubuntu 步骤装依赖和 pahole：
 
 ```bash
 sudo sed -i 's|^deb http://ports|deb [arch=arm64] http://ports|' /etc/apt/sources.list
 printf 'deb [arch=amd64] http://archive.ubuntu.com/ubuntu noble main universe\ndeb [arch=amd64] http://archive.ubuntu.com/ubuntu noble-updates main universe\n' | sudo tee /etc/apt/sources.list.d/amd64.list
 sudo dpkg --add-architecture amd64 && sudo apt-get update
-sudo apt-get install -y libc6:amd64 libstdc++6:amd64 zlib1g:amd64 libgcc-s1:amd64
+sudo apt-get install -y --no-install-recommends libc6:amd64 libstdc++6:amd64 zlib1g:amd64 libgcc-s1:amd64 \
+  libc6-dev:amd64 libgcc-13-dev:amd64 libssl-dev:amd64 libelf-dev:amd64 libdw-dev:amd64 zlib1g-dev:amd64 libzstd-dev:amd64 libncurses-dev:amd64
 ```
 
 OrbStack 默认只给虚拟机一半内存，建议 `orb config set memory_mib 12288` 后 `orb stop && orb start`。仓库放在虚拟机自己的目录（`~/op15`），不要放在挂载进来的 Mac 目录。
